@@ -841,21 +841,33 @@ function buildGirl(){
   // head
   const head = new T.Group(); head.position.y = 1.15; body.add(head);
   const face = mesh(sphere(.2, 24, 18), skin, 0, 0, 0, head); face.scale.set(1, 1.02, .95);
-  const eyeM = B(0x3E9E62), pupilM = B(0x1F3A2C), glintM = B(0xFFFFFF); // green eyes
-  [-1, 1].forEach(sd => {
-    const e = mesh(sphere(.024, 14, 10), eyeM, sd * .066, -.005, .178, head); e.scale.set(.82, 1.3, .45);
-    const pu = mesh(sphere(.013, 10, 8), pupilM, sd * .066, -.008, .187, head); pu.scale.set(.9, 1.3, .4);
-    mesh(sphere(.0065, 6, 5), glintM, sd * .066 + .007, .01, .19, head);
-    // no blush: from the side it read as a long nose
-  });
+  // Painted toy features keep the face readable at the game's camera distance.
+  const faceCanvas=document.createElement('canvas');faceCanvas.width=256;faceCanvas.height=256;
+  const fc=faceCanvas.getContext('2d');
+  for(const side of [-1,1]){
+    const x=128+side*49;
+    fc.fillStyle='#fff9ed';fc.beginPath();fc.ellipse(x,88,21,24,0,0,Math.PI*2);fc.fill();
+    fc.fillStyle='#4b9ccc';fc.beginPath();fc.ellipse(x,91,14,17,0,0,Math.PI*2);fc.fill();
+    fc.fillStyle='#172839';fc.beginPath();fc.ellipse(x,92,7,10,0,0,Math.PI*2);fc.fill();
+    fc.fillStyle='#ffffff';fc.beginPath();fc.arc(x-4,85,4,0,Math.PI*2);fc.fill();
+    fc.strokeStyle='#37231f';fc.lineWidth=11;fc.lineCap='round';
+    fc.beginPath();fc.moveTo(x-17,58+side*3);fc.lineTo(x+17,58-side*3);fc.stroke();
+    fc.fillStyle='#e98778';fc.beginPath();fc.ellipse(128+side*69,132,17,14,0,0,Math.PI*2);fc.fill();
+  }
+  fc.fillStyle='#33231e';
+  fc.beginPath();fc.moveTo(124,147);fc.bezierCurveTo(107,128,91,162,63,143);fc.bezierCurveTo(62,166,105,174,124,147);fc.fill();
+  fc.beginPath();fc.moveTo(132,147);fc.bezierCurveTo(149,128,165,162,193,143);fc.bezierCurveTo(194,166,151,174,132,147);fc.fill();
+  fc.fillStyle='#723c32';fc.fillRect(96,186,64,23);
+  fc.fillStyle='#fff5d9';
+  for(let i=0;i<5;i++){fc.fillRect(98+i*12,186,9,9);fc.fillRect(98+i*12,200,9,9);}
+  const faceTexture=new T.CanvasTexture(faceCanvas);faceTexture.anisotropy=4;
+  const paintedFace=mesh(new T.PlaneGeometry(.31,.31),new T.MeshBasicMaterial({map:faceTexture,transparent:true,depthWrite:false}),0,-.013,.193,head);
+  paintedFace.userData.noLine=true;
+  const nose=mesh(sphere(.027,16,12),skin,0,-.017,.209,head);nose.scale.set(.74,1.15,.7);nose.userData.noLine=true;
   const ink=M(0x2d2327);
   for(const side of [-1,1]){
-    for(let i=0;i<3;i++) mesh(sphere(.062),M(0xe6d7bd),side*.184,.04-i*.077,-.014,head);
-    const curl=mesh(sphere(.07),ink,side*.063,-.058,.175,head);
-    curl.scale.set(1.12,.42,.45); curl.rotation.z=side*.22;
+    for(let i=0;i<3;i++){const curl=mesh(sphere(.052),M(0xece6d5),side*.192,.04-i*.077,-.04,head);curl.userData.noLine=true;}
   }
-  mesh(new T.BoxGeometry(.115,.064,.04),M(0xffefd0),0,-.124,.164,head);
-  mesh(new T.ConeGeometry(.044,.12,4),skin,0,-.005,.19,head);
   mesh(new T.CylinderGeometry(.225,.18,.36,20),M(0x202c3b),0,.34,0,head);
   for(const y of [.17,.49])mesh(new T.CylinderGeometry(.225,.215,.024,20),gold,0,y,0,head);
   mesh(new T.OctahedronGeometry(.052),gold,0,.33,.204,head);
