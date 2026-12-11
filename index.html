@@ -413,7 +413,7 @@ const AU = {
     if(!this.ctx || this.track || this.loadingTrack || !this.musOn) return;
     this.loadingTrack=true;
     try {
-      const file=await fetch('./sugar-plum.m4a');
+      const file=await fetch('./sugar-plum.wav');
       if(!file.ok) throw new Error('Audio download failed');
       const buffer=await this.ctx.decodeAudioData(await file.arrayBuffer());
       const bus=this.ctx.createGain();
