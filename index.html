@@ -974,9 +974,15 @@ function Skeleton(k, first){
 function RavenPerch(k, first){
   const C = CFG.HAZ.raven;
   const root = new T.Group(); place(root, k, CFG.ROUT - .12, .62); tower.add(root);
-  root.add(cylBetween(new T.Vector3(0,-.36,-1),new T.Vector3(0,-.08,.12),.12,.065,M(PAL.trunk)));
   const r = buildRaven(.8); r.g.rotation.y = -Math.PI / 4; root.add(r.g);
-  const nut=mesh(new T.DodecahedronGeometry(.12),M(0xbc864c),0,.15,.18,root);
+  const nut=new T.Group();nut.position.set(0,.085,.20);r.inner.add(nut);
+  const shell=mesh(sphere(.105,24,16),M(0x995024,{roughness:.48}),0,0,0,nut);
+  shell.scale.set(1,1.12,.92);
+  mesh(new T.ConeGeometry(.035,.045,12),M(0x87411e),0,.117,0,nut);
+  const base=mesh(new T.CylinderGeometry(.065,.057,.014,18),M(0xd6ac72),0,-.096,0,nut);
+  for(const side of [-1,1]){
+    r.wings[side===-1?0:1].position.set(side*.09,.085,.185);
+  }
   const bang = bangSprite(); bang.position.set(0, .45, 0); root.add(bang);
   let state = 'perch', tm = 0, warn = 0, bodyYaw = -Math.PI / 4, foe = null; const prev = new T.Vector3(), tgt = new T.Vector3(), rel = new T.Vector3();
   const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -1015,7 +1021,7 @@ function RavenPerch(k, first){
         }
         r.g.rotation.y = bodyYaw;
         r.inner.position.y = warn > 0 ? -.05 * f + Math.abs(Math.sin(c.t * 30)) * .02 * f : 0;
-        if (warn > 0) r.wings.forEach((w, i) => w.rotation.z = (i ? 1 : -1) * (-1.2 + .7 * f + Math.sin(c.t * 28) * .12 * f)); else flap(r, c.t, 0, 0, 1);
+        r.wings.forEach((paw,i)=>{paw.rotation.z=(i?1:-1)*.25;});
         bang.visible = warn > 0;
         if (bang.visible){ bang.scale.setScalar(.42 + .22 * f + Math.sin(c.t * 14) * .05); bang.material.color.setRGB(1, 1 - .45 * f, 1 - .45 * f); }
         // running right past the raven (or away from it with the warning still up) always provokes the attack
