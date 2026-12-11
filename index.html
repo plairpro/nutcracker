@@ -593,14 +593,6 @@ function addWindow(parent, y, z, kind, x = 0){
   mesh(new T.BoxGeometry(w + .22, .06, .13), M(PAL.wood), 0, -h / 2 - t - .02, .04, g);  // sill
   return g;
 }
-function roundTree(apples, sc = 1){
-  const t = new T.Group();
-  mesh(new T.CylinderGeometry(.09, .13, .7, 8), M(PAL.trunk), 0, .35, 0, t);
-  const lv = [[0, .95, 0, .52], [-.22, .78, .12, .38], [.24, .8, -.06, .4], [.02, 1.28, -.02, .38]];
-  lv.forEach(([x, y, z, r], i) => { const m = mesh(sphere(r, 12, 9), M(i === 3 ? PAL.leafTop : PAL.leaf), x, y, z, t); m.scale.y = .82; });
-  if (apples) for (let i = 0; i < 4; i++){ const a = i * 1.7; mesh(sphere(.07, 8, 6), M(PAL.apple), Math.cos(a) * .42, .9 + (i % 2) * .22, Math.sin(a) * .42 + .1, t); }
-  t.scale.setScalar(sc); shadowAll(t, true); return t;
-}
 function pine(sc = 1){
   const t = new T.Group(); mesh(new T.CylinderGeometry(.08, .1, .4, 6), M(PAL.trunk), 0, .2, 0, t);
   [[.7, .9, .55], [.55, .75, 1.05], [.38, .6, 1.5]].forEach(([r, h, y], i) => mesh(new T.ConeGeometry(r, h, 9), M(i === 2 ? PAL.pineTop : PAL.pine), 0, y, 0, t));
@@ -636,7 +628,7 @@ function makeStep(j){
     mesh(new T.CylinderGeometry(.62, .45, .5, 12), M(PAL.cliff), 0, -.05, 0, lg).castShadow = true;
     mesh(new T.CylinderGeometry(.66, .64, .08, 12), M(PAL.grass), 0, .22, 0, lg);
     mesh(new T.TorusGeometry(.64, .035, 5, 16), M(PAL.frost), 0, .25, 0, lg).rotation.x = Math.PI / 2;
-    const t = roundTree(hash(j + 11) < .5, .75 + hash(j + 2) * .2); t.position.y = .25; lg.add(t);
+    const t = pine(.75 + hash(j + 2) * .2); t.position.y = .25; lg.add(t);
   }
   tower.add(g); return g;
 }
