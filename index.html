@@ -336,20 +336,6 @@ function lerpHex(a, b, t){ return new T.Color(a).lerp(new T.Color(b), t); }
 const sphere = (r, w = 14, h = 10) => new T.SphereGeometry(r, w, h);
 
 /* ============================== AUDIO ============================== */
-const MUS = {
-  E8: 60 / 72 / 2, // eighth note at 72 bpm
-  CH: {
-    C:  { bass: 36, pad: [55, 60, 64, 71] },   // Cmaj7
-    Am: { bass: 33, pad: [55, 60, 64, 69] },   // Am7
-    F:  { bass: 41, pad: [57, 60, 64, 65] },   // Fmaj7
-    G:  { bass: 43, pad: [55, 59, 62, 64] },   // G6
-    Em: { bass: 40, pad: [55, 59, 62, 64] },   // Em7
-    Dm: { bass: 38, pad: [53, 57, 60, 64] },   // Dm9
-    Fm: { bass: 41, pad: [56, 60, 63, 65] }    // Fm6, a soft minor turn
-  },
-  PROGS: [['C', 'Am', 'F', 'G'], ['F', 'G', 'Em', 'Am'], ['Dm', 'G', 'C', 'Am'], ['F', 'Em', 'Dm', 'C'], ['Am', 'F', 'C', 'G'], ['C', 'F', 'Fm', 'C']],
-  SCALE: [60, 62, 64, 67, 69, 72, 74, 76, 79, 81, 84]
-};
 const AU = {
   ctx: null, master: null, sfxOn: store.get('lg_sfx', true), musOn: store.get('lg_music', true), padNodes: null,
   init(){
@@ -368,7 +354,7 @@ const AU = {
       const len = this.ctx.sampleRate; const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate); const d = buf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
       this.noiseBuf = buf;
-      this.startMusic();
+
     } catch(e){ this.ctx = null; }
   },
   mobile: /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
@@ -392,7 +378,7 @@ const AU = {
   sleep(){ try { if (this.ctx && this.ctx.state === 'running') this.ctx.suspend(); if (this.silentEl) this.silentEl.pause(); } catch(e){} },
   wake(){ try { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); if (this.silentEl && this.silentEl.paused) this.silentEl.play().catch(() => {}); } catch(e){} },
   setSfx(v){ this.sfxOn = v; store.set('lg_sfx', v); if (this.sfx) this.sfx.gain.setTargetAtTime(v ? 1 : 0, this.ctx.currentTime, .05); },
-  setMusic(v){ this.musOn = v; store.set('lg_music', v); if (this.mus) this.mus.gain.setTargetAtTime(v ? 1 : 0, this.ctx.currentTime, .08); },
+  setMusic(v){ this.musOn = v; if(v)this.startMusic(); store.set('lg_music', v); if (this.mus) this.mus.gain.setTargetAtTime(v ? 1 : 0, this.ctx.currentTime, .08); },
   ok(){ return this.ctx && this.ctx.state === 'running'; },
   tone(f, type, dur, peak, when = 0, slide, dest){
     if (!this.ok()) return; const c = this.ctx, t = c.currentTime + when;
@@ -409,7 +395,7 @@ const AU = {
     s.connect(f); f.connect(g); g.connect(this.sfx); s.start(t, Math.random()); s.stop(t + dur + .05);
     return { f, g };
   },
-  step(h){ this.noise(.05, .035, 'bandpass', 1100 + Math.random() * 400, 2); if (this.music) this.tone(this.mf(this.chordTone()), 'sine', .25, .012); },
+  step(h){ this.noise(.05, .035, 'bandpass', 1100 + Math.random() * 400, 2);  },
   musicBox(){ [659.3, 784, 987.8, 1174.7, 987.8, 1318.5].forEach((f, i) => { this.tone(f, 'triangle', .9, .07, i * .16, 0, this.mus); this.tone(f * 2, 'sine', .5, .015, i * .16, 0, this.mus); }); },
   caw(v = 1){ for (let i = 0; i < 2; i++){ this.tone(760, 'sawtooth', .18, .05 * v, i * .22, 420); this.noise(.16, .03 * v, 'bandpass', 1300, 3, i * .22); } },
   rattle(v = 1){ for (let i = 0; i < 7; i++) this.noise(.03, .06 * v, 'highpass', 2600 + Math.random() * 1800, 1, Math.random() * .35); },
@@ -423,78 +409,27 @@ const AU = {
   twinkle(){ [1567.98, 2093].forEach((f, i) => this.tone(f, 'sine', .7, .018, i * .12)); },
   death(){ [784, 659.3, 523.3, 392].forEach((f, i) => this.tone(f, 'triangle', 1.2, .08, i * .22)); },
   start(){ [523.3, 659.3, 784].forEach((f, i) => this.tone(f, 'triangle', .6, .06, i * .09)); },
-  /* ---- generative night music: chord progressions, bass, music-box melody, echo ---- */
-  startMusic(){
-    const c = this.ctx;
-    const bus = c.createGain(); bus.gain.value = 0; bus.connect(this.mus);
-    const dly = c.createDelay(1.5); dly.delayTime.value = .42;
-    const fb = c.createGain(); fb.gain.value = .33;
-    const dlp = c.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = 2200;
-    const wet = c.createGain(); wet.gain.value = .38;
-    bus.connect(dly); dly.connect(dlp); dlp.connect(fb); fb.connect(dly); dlp.connect(wet); wet.connect(this.mus);
-    bus.gain.setTargetAtTime(1, c.currentTime, 1.5);
-    this.music = { bus, prog: Math.floor(Math.random() * MUS.PROGS.length), idx: 0, beat: 0, next: c.currentTime + .3, mel: 72, cur: MUS.CH.C, lastBell: 0 };
-    setInterval(() => this.schedule(), 60);
+  async startMusic(){
+    if(!this.ctx || this.track || this.loadingTrack || !this.musOn) return;
+    this.loadingTrack=true;
+    try {
+      const file=await fetch('./sugar-plum.m4a');
+      if(!file.ok) throw new Error('Audio download failed');
+      const buffer=await this.ctx.decodeAudioData(await file.arrayBuffer());
+      const bus=this.ctx.createGain();
+      bus.gain.value=G.state==='paused' ? .16 : .46;
+      bus.connect(this.mus);
+      const source=this.ctx.createBufferSource();
+      source.buffer=buffer;
+      source.loop=true;
+      source.connect(bus);
+      source.start();
+      this.track={source,bus};
+    } catch(error){console.warn('Background music unavailable',error);}
+    finally{this.loadingTrack=false;}
   },
-  mf(n){ return 440 * Math.pow(2, (n - 69) / 12); },
-  voice(type, f, t, attack, hold, release, peak, dest, detune = 0){
-    const c = this.ctx; const o = c.createOscillator(), g = c.createGain();
-    o.type = type; o.frequency.value = f; o.detune.value = detune;
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + attack);
-    g.gain.setValueAtTime(peak, t + attack + hold); g.gain.linearRampToValueAtTime(0, t + attack + hold + release);
-    o.connect(g); g.connect(dest); o.start(t); o.stop(t + attack + hold + release + .05);
-  },
-  pluck(type, f, t, decay, peak, dest){
-    const c = this.ctx; const o = c.createOscillator(), g = c.createGain();
-    o.type = type; o.frequency.value = f;
-    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + decay);
-    o.connect(g); g.connect(dest); o.start(t); o.stop(t + decay + .05);
-  },
-  bell(n, t, peak){ const f = this.mf(n), d = this.music.bus; this.pluck('triangle', f, t, 1.8, peak, d); this.pluck('sine', f * 2, t, 1.1, peak * .28, d); this.pluck('sine', f * 3.01, t, .5, peak * .08, d); },
-  padChord(ch, t, dur){
-    const c = this.ctx, bus = this.music.bus;
-    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1000; lp.Q.value = .4; lp.connect(bus);
-    ch.pad.forEach((n, i) => {
-      const f = this.mf(n);
-      this.voice('sine', f, t, 1.8, dur - 1.8, 2.6, .032, lp);
-      this.voice('triangle', f, t + .05 * i, 2.2, dur - 2.2, 2.8, .012, lp, i % 2 ? 6 : -6);
-    });
-  },
-  newProg(){ if (!this.music) return; let p; do p = Math.floor(Math.random() * MUS.PROGS.length); while (p === this.music.prog && MUS.PROGS.length > 1); this.music.prog = p; this.music.idx = 0; },
-  schedule(){
-    if (!this.ok() || !this.music) return;
-    const m = this.music, now = this.ctx.currentTime;
-    if (m.next < now - .5) m.next = now + .05;
-    while (m.next < now + .25){ this.eighth(m.next); m.next += MUS.E8; }
-  },
-  eighth(t){
-    const m = this.music, pos = m.beat % 16;
-    const paused = typeof G !== 'undefined' && (G.state === 'paused');
-    if (pos === 0){
-      const prog = MUS.PROGS[m.prog]; m.cur = MUS.CH[prog[m.idx]]; m.idx = (m.idx + 1) % prog.length;
-      if (m.idx === 0 && Math.random() < .5) this.newProg();
-      this.padChord(m.cur, t, MUS.E8 * 16);
-    }
-    const ch = m.cur;
-    if (!paused){
-      if (pos === 0 || pos === 8){ const f = this.mf(ch.bass); this.pluck('sine', f, t, 2.6, .085, m.bus); this.pluck('triangle', f * 2, t, 1.4, .045, m.bus); this.pluck('sine', f * 4, t, .9, .02, m.bus); }
-      if (pos === 6 || pos === 14){ this.pluck('sine', this.mf(ch.bass + 7), t, 1.4, .03, m.bus); this.pluck('triangle', this.mf(ch.bass + 19), t, 1, .018, m.bus); }
-      const walk = typeof G !== 'undefined' ? clamp(G.speed / 4, 0, 1) : 0;
-      let prob = .16 + .3 * walk + (pos % 4 === 0 ? .14 : 0) + (pos % 2 ? -.06 : 0);
-      if (Math.random() < prob){
-        const pcs = ch.pad.map(n => n % 12);
-        const cand = MUS.SCALE.filter(n => Math.abs(n - m.mel) <= 5 && n !== m.mel);
-        const weighted = []; cand.forEach(n => { weighted.push(n); if (pcs.includes(n % 12)) weighted.push(n, n); });
-        const n = weighted[Math.floor(Math.random() * weighted.length)] || 72;
-        m.mel = n; this.bell(n, t, .045 + Math.random() * .02);
-        if (pos % 4 === 0 && Math.random() < .25) this.bell(n - 12, t, .02);
-      }
-      if (pos === 12 && Math.random() < .22){ const top = ch.pad[ch.pad.length - 1] + 24; this.bell(top, t, .018); this.bell(top - 5, t + MUS.E8 / 2, .014); }
-    }
-    m.beat++;
-  },
-  chordTone(){ const ch = this.music ? this.music.cur : MUS.CH.C; return ch.pad[Math.floor(Math.random() * ch.pad.length)] + 12; },
-  duck(on){ if (this.music) this.music.bus.gain.setTargetAtTime(on ? .35 : 1, this.ctx.currentTime, .3); }
+  duck(on){if(this.track)this.track.bus.gain.setTargetAtTime(on ? .16 : .46,this.ctx.currentTime,.25);}
+
 };
 
 /* ============================== RENDERER / SCENE ============================== */
@@ -1650,7 +1585,7 @@ function start(){
   AU.unlock(); AU.start();
   if (G.state !== 'title') reset();
   AU.wake();
-  G.state = 'play'; G.pending = 0;
+  G.state = 'play'; G.pending = 0; AU.startMusic(); AU.duck(false);
   ui.titleP.hidden = true; ui.overP.hidden = true; ui.pauseP.hidden = true; ui.endP.hidden = true; ui.hud.hidden = false;
   try { canvas.focus({ preventScroll: true }); } catch(e){}
 }
@@ -1691,7 +1626,7 @@ function updateEnding(dt){
   girl.legs[0].rotation.x = walking ? Math.sin(ph) * .55 : 0; girl.legs[1].rotation.x = walking ? -Math.sin(ph) * .55 : 0;
   girl.body.position.y = walking ? Math.abs(Math.sin(ph)) * .03 : 0;
   if (t > 2.4 && t < 3.2) girl.lamp.rotation.x = -Math.sin((t - 2.4) / .8 * Math.PI) * .7;   // she raises the lantern to the coals
-  if (t > 2.8 && !G.endLit){ G.endLit = true; AU.chime(); AU.musicBox(); AU.newProg(); }
+  if (t > 2.8 && !G.endLit){ G.endLit = true; AU.chime(); AU.musicBox(); }
   if (G.endLit){
     const f = ease(clamp((t - 2.8) / 1.4, 0, 1));
     starMat.emissiveIntensity=f*1.6; flame.rotation.y+=dt*.32;
@@ -1887,7 +1822,7 @@ function frame(now){
     const stepI = Math.floor(G.s);
     if (stepI !== G.lastStep){ AU.step(stepI); G.lastStep = stepI; }
     const sc = String(Math.floor(G.maxS)); if (ui.score.textContent !== sc) ui.score.textContent = sc;
-    const fl = Math.floor(G.maxS / 100); if (fl > G.floor && fl < 10){ G.floor = fl; floorBanner(fl + 1); AU.musicBox(); AU.newProg(); ui.ribbon.classList.remove('bump'); void ui.ribbon.offsetWidth; ui.ribbon.classList.add('bump'); if (FLOOR_NOTES[fl + 1]) toast(FLOOR_NOTES[fl + 1], 3.4); }
+    const fl = Math.floor(G.maxS / 100); if (fl > G.floor && fl < 10){ G.floor = fl; floorBanner(fl + 1); AU.musicBox(); ui.ribbon.classList.remove('bump'); void ui.ribbon.offsetWidth; ui.ribbon.classList.add('bump'); if (FLOOR_NOTES[fl + 1]) toast(FLOOR_NOTES[fl + 1], 3.4); }
     if (G.mult > 1 && G.s >= 700){ G.mult = 1; ui.multBadge.hidden = true; toast('Действие зелья закончилось', 2.4); }
     if (G.s >= ROOF_S - .4) startEnding();
     const anyChase = hazards.some(h => h.type === 'moths' && h.chasing);
