@@ -150,7 +150,7 @@ body{margin:0;background:var(--night);color:var(--ink);font-family:var(--f-body)
 <div id="moon"></div>
 <div class="shoot" id="shoot"></div>
 <div id="cloud"></div>
-<canvas id="c" tabindex="0" aria-label="Игровое поле: башня со спиральной лестницей"></canvas>
+<canvas id="c" tabindex="0" aria-label="Щелкунчик на гирлянде вокруг новогодней ели"></canvas>
 
 <div class="hud" id="hud" hidden>
   <button class="pause" id="pauseBtn" aria-label="Пауза">
@@ -256,9 +256,9 @@ const T = THREE;
 
 /* ============================== CONFIG ============================== */
 const CFG = {
-  stepsPerRev: 24,
-  H: 0.2,
-  RIN: 2.3, ROUT: 4.0,
+  stepsPerRev: 52,
+  H: 0.145,
+  RIN: 6.7, ROUT: 8.4,
   base: -0.34,
   maxSpeed: 8,
   wheelK: 1/55,
@@ -560,78 +560,15 @@ const core = mesh(new T.CylinderGeometry(.56, .73, 70, 40, 1, true), M(PAL.wall)
 // Overlapping evergreen boughs follow the full height of the climb.
 for(let i=0;i<Math.ceil(ROOF_S*CFG.H/1.35);i++){
  const y=i*1.35, frac=y/(ROOF_S*CFG.H);
- const radius=(2.65-.45*frac)*Math.min(1,(ROOF_S*CFG.H-y)/3);
- const layer=mesh(new T.ConeGeometry(radius,3.8,13),M(i%2?0x164937:0x20533d,{flatShading:true}),0,y-.3,0,tower);
+ const radius=(7.05-.53*frac)*Math.min(1,(ROOF_S*CFG.H-y)/3);
+ const layer=mesh(new T.ConeGeometry(radius,4.8,29),M(i%2?0x164937:0x20533d,{flatShading:true}),0,y-.3,0,tower);
  layer.rotation.y=i*2.39;
 }
 const bands = []; // no horizontal bands: they cut through windows
 
 
 /* ============================== STEPS ============================== */
-const TREAD_IN = .1; // treads stop short of the outer beam so their corners never poke through it
-const cliffGeo = new T.BoxGeometry(L * 1.07, .46, W - TREAD_IN);
-const grassGeo = new T.BoxGeometry(L * 1.09, .08, W - TREAD_IN);
-const frostGeo = new T.BoxGeometry(L * 1.09, .05, .1);
-const postGeo = new T.CylinderGeometry(.04, .045, .46, 6);
-const railLen = 2 * (CFG.ROUT - .12) * Math.sin(DA / 2);
-const railGeo = new T.BoxGeometry(railLen + .05, .06, .05);
-const winGlass = new T.MeshStandardMaterial({ color: 0x252858, roughness: .35, metalness: .1 }); // dark, unlit glass
-const steps = new Map();
-const skipSteps = new Set();
-const wallBusy = new Set(); // steps whose wall holds a niche, so no window/stones there
-// One window per 7-step block at a random offset (gap between windows 3..11 steps), some blocks skipped.
-const WIN_BLOCK = 7;
-function winStep(b){ return hash(b * 3.17 + 11) < .15 ? null : b * WIN_BLOCK + 1 + Math.floor(hash(b * 5.3 + 2) * 5); }
-function nearWindow(j, r){ const b = Math.floor(j / WIN_BLOCK); for (let q = b - 1; q <= b + 1; q++){ const w = winStep(q); if (w !== null && Math.abs(w - j) <= r) return true; } return false; }
-
-function stepBody(parent, j, z = 0, width = W, cliff, grass){
-  const g = new T.Group(); g.position.z = z; parent.add(g);
-  const cg = width === W ? cliffGeo : new T.BoxGeometry(L * 1.07, .46, width);
-  const gg = width === W ? grassGeo : new T.BoxGeometry(L * 1.09, .08, width + .06);
-  const zo = width === W ? -TREAD_IN / 2 : 0;
-  const c = mesh(cg, M(cliff || (j % 2 ? PAL.cliff : PAL.cliff2)), 0, -.27, zo, g); c.receiveShadow = true; c.castShadow = true;
-  const gr = mesh(gg, M(grass || (j % 2 ? PAL.grass : PAL.grass2)), 0, -.035, zo, g); gr.receiveShadow = true;
-  if (width !== W && z > 0) mesh(frostGeo, M(PAL.frost), 0, .005, width / 2 - .02, g);
-  return g;
-}
-function addRail(g, j){
-  const post = mesh(postGeo, M(PAL.wood), 0, .23, W / 2 - .12, g); post.castShadow = true;
-  mesh(new T.SphereGeometry(.055, 8, 6), M(PAL.woodDark), 0, .48, W / 2 - .12, g);
-  if (j >= ROOF_S) return; // the railing ends on the last post
-  const piv = new T.Group(); piv.position.set(0, .41, W / 2 - .12); piv.rotation.y = DA / 2; g.add(piv);
-  const r = mesh(railGeo, M(PAL.wood), railLen / 2, CFG.H / 2, 0, piv); r.rotation.z = Math.atan2(CFG.H, railLen);
-  const r2 = mesh(railGeo, M(PAL.woodDark), railLen / 2, CFG.H / 2 - .18, 0, piv); r2.rotation.z = r.rotation.z;
-}
-// Windows without light: dark glass in a light carved frame that follows the whole outline. Three shapes.
-const winFrameM = new T.MeshStandardMaterial({ color: 0xEADCC6, roughness: .8 });
-function archShape(w, h, pad){ // arched outline: rectangle of height h with a semicircle on top, grown by pad
-  const r = w / 2 + pad, sh = new T.Shape();
-  sh.moveTo(-r, -h / 2 - pad); sh.lineTo(r, -h / 2 - pad); sh.lineTo(r, h / 2);
-  sh.absarc(0, h / 2, r, 0, Math.PI, false); sh.lineTo(-r, -h / 2 - pad);
-  return sh;
-}
-function addWindow(parent, y, z, kind, x = 0){
-  const g = new T.Group(); g.position.set(x, y, z); parent.add(g);
-  const t = .06;
-  if (kind === 2){ // round window with a thick ring frame and a cross
-    const r = .21;
-    mesh(new T.CircleGeometry(r, 20), winGlass, 0, 0, 0, g);
-    const ring = new T.Shape(); ring.absarc(0, 0, r + t, 0, Math.PI * 2, false);
-    const hole = new T.Path(); hole.absarc(0, 0, r, 0, Math.PI * 2, true); ring.holes.push(hole);
-    mesh(new T.ExtrudeGeometry(ring, { depth: .15, bevelEnabled: false, curveSegments: 20 }), winFrameM, 0, 0, -.11, g);
-    mesh(new T.BoxGeometry(.035, r * 2, .03), winFrameM, 0, 0, .02, g);
-    mesh(new T.BoxGeometry(r * 2, .035, .03), winFrameM, 0, 0, .02, g);
-    return g;
-  }
-  const w = kind === 1 ? .26 : .4, h = kind === 1 ? .56 : .42;
-  mesh(new T.ShapeGeometry(archShape(w, h, 0), 16), winGlass, 0, 0, 0, g);
-  const outer = archShape(w, h, t); outer.holes.push(archShape(w, h, 0));
-  mesh(new T.ExtrudeGeometry(outer, { depth: .15, bevelEnabled: false, curveSegments: 16 }), winFrameM, 0, 0, -.11, g);
-  mesh(new T.BoxGeometry(.03, h + w / 2, .03), winFrameM, 0, w / 4, .02, g);               // vertical mullion
-  if (kind === 0) mesh(new T.BoxGeometry(w, .03, .03), winFrameM, 0, .03, .02, g);         // transom
-  mesh(new T.BoxGeometry(w + .22, .06, .13), M(PAL.wood), 0, -h / 2 - t - .02, .04, g);  // sill
-  return g;
-}
+const steps=new Map(), skipSteps=new Set(), wallBusy=new Set();
 function roundTree(apples, sc = 1){
   const t = new T.Group();
   mesh(new T.CylinderGeometry(.09, .13, .7, 8), M(PAL.trunk), 0, .35, 0, t);
@@ -648,52 +585,45 @@ function pine(sc = 1){
 const bulbGeo=sphere(.095,10,8);
 const bulbColors=[0xffcf70,0xff595e,0x68f9ba,0xffce73,0x76bdff];
 const bulbMats=bulbColors.map(c=>B(c));
-function makeStep(j){
-  const g=new T.Group(); place(g,j,CFG.RMID); tower.add(g);
-  
-  const cord=cylBetween(new T.Vector3(-L*.64,-.1,W/2),new T.Vector3(L*.64,.1,W/2),.042,.042,M(0xa78846)); g.add(cord);
-  if(j%2===0){
-    const i=Math.abs(j/2)%5;
-    mesh(bulbGeo,bulbMats[i],0,-.12,W/2+.03,g);
-    const halo=new T.Sprite(new T.SpriteMaterial({map:dotTex,color:bulbColors[i],transparent:true,opacity:.63,depthWrite:false,blending:T.AdditiveBlending}));
-    halo.position.set(0,-.12,W/2+.04); halo.scale.set(.64,.64,1); g.add(halo);
+// Each section follows the same helix in its own local frame. Both ends meet
+// the adjoining sections, including the ones that can break under the player.
+function cordPoint(u,r=CFG.RGIRL){
+  return new T.Vector3(r*Math.sin(u*DA), u*CFG.H-.11, r*Math.cos(u*DA)-CFG.RMID);
+}
+function strandGeometry(phase){
+  const points=[];
+  for(let i=0;i<=16;i++){
+    const u=i/16-.5, angle=2*Math.PI*u+phase, p=cordPoint(u);
+    p.y+=.028*Math.cos(angle);p.z+=.028*Math.sin(angle);points.push(p);
   }
-  if(j%3===0 && j<ROOF_S-5){
-    const spray=mesh(new T.ConeGeometry(.68,1.9,7),M(j%2?0x225d46:0x174735),0,.54,-W/2-.38,g);
-    spray.rotation.x=-.97; spray.rotation.z=.14*Math.sin(j);
-    mesh(sphere(.14),M(j%2?0xb32940:0xd9a548,{metalness:.45,roughness:.27}),.28,.17,-W/2-.12,g);
-  }
+  return new T.TubeGeometry(new T.CatmullRomCurve3(points),16,.083,8,false);
+}
+const twistA=strandGeometry(0), twistB=strandGeometry(Math.PI);
+const socketGeo=new T.CylinderGeometry(.065,.055,.11,10);
+const halos=[];
+function garland(j,fragile=false){
+  const g=new T.Group();
+  mesh(twistA,M(fragile?0x996c49:0x357358),0,0,0,g);
+  mesh(twistB,M(fragile?0xa88851:0xb49351),0,0,0,g);
+  const i=((j%5)+5)%5;
+  mesh(socketGeo,M(0xb49b5b),0,-.20,-.075,g);
+  const bulb=mesh(bulbGeo,bulbMats[i],0,-.32,-.075,g);
+  bulb.scale.set(.94,1.42,.94);
+  if(!halos[i])halos[i]=new T.SpriteMaterial({map:dotTex,color:bulbColors[i],transparent:true,opacity:.58,depthWrite:false,blending:T.AdditiveBlending});
+  const light=new T.Sprite(halos[i]);light.position.copy(bulb.position);light.scale.set(.77,.77,1);g.add(light);
+  g.userData.bulb=bulb;g.userData.halo=light;
   return g;
 }
-
-// One continuous helical side beam (stringer) with a snowy curb and a smooth underside,
-// so the outer edge reads as a single spiral staircase instead of separate boxes.
-const STR = { ro: CFG.ROUT + .035, ri: CFG.ROUT - .09, curb: .045, depth: .72, n: 6 };
-function helixStrip(j, fn){ // fn(s, t) -> [x, y, z]; returns a (n+1)x2 strip geometry across one step
-  const pos = [], idx = [];
-  for (let i = 0; i <= STR.n; i++){ const sv = j - .5 + i / STR.n; for (let t = 0; t < 2; t++) pos.push(...fn(sv, t)); }
-  for (let i = 0; i < STR.n; i++){ const a = i * 2, b = a + 1, c = a + 2, d = a + 3; idx.push(a, c, b, b, c, d); }
-  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+function makeStep(j){
+  const g=garland(j);place(g,j,CFG.RMID);tower.add(g);
+  return g;
 }
-const hp = (sv, r, y) => { const a = sv * DA; return [r * Math.sin(a), y, r * Math.cos(a)]; };
-const topY = sv => (sv + .5) * CFG.H + STR.curb;
-function makeStringer(j){
-  const g = new T.Group();
-  const ribbon=mesh(helixStrip(j,(sv,t)=>hp(sv,t?CFG.ROUT:CFG.RIN,sv*CFG.H)),M(0x903145,{side:T.DoubleSide}),0,0,0,g);
-  ribbon.receiveShadow=true;
-  for(const r of [CFG.ROUT-.09,CFG.RIN+.05]) mesh(helixStrip(j,(sv,t)=>hp(sv,r+t*.035,sv*CFG.H+.005)),M(0xe4b569,{side:T.DoubleSide}),0,0,0,g);
-  tower.add(g); return g;
-}
-
-const stringers = new Map();
 function syncSteps(s){
-  const lo = Math.floor(s) - CFG.buildBehind, hi = Math.floor(s) + CFG.buildAhead;
-  for (const [j, g] of steps){ if (j < lo || j > hi){ tower.remove(g); steps.delete(j); } }
-  for (let j = Math.max(-1, lo); j <= Math.min(hi, ROOF_S); j++){ if (!steps.has(j) && !skipSteps.has(j)) steps.set(j, makeStep(j)); }
-  for (const [j, g] of stringers){ if (j < lo || j > hi || skipSteps.has(j)){ tower.remove(g); stringers.delete(j); } }
-  for (let j = Math.max(-1, lo); j <= Math.min(hi, ROOF_S); j++) if (!stringers.has(j) && !skipSteps.has(j)) stringers.set(j, makeStringer(j));
+ const lo=Math.floor(s)-CFG.buildBehind, hi=Math.floor(s)+CFG.buildAhead;
+ for(const [j,g] of steps)if(j<lo||j>hi||skipSteps.has(j)){tower.remove(g);steps.delete(j);}
+ for(let j=Math.max(-1,lo);j<=Math.min(hi,ROOF_S);j++)if(!steps.has(j)&&!skipSteps.has(j))steps.set(j,makeStep(j));
 }
-function clearSteps(){ for (const [, g] of steps) tower.remove(g); steps.clear(); for (const [, g] of stringers) tower.remove(g); stringers.clear(); }
+function clearSteps(){for(const g of steps.values())tower.remove(g);steps.clear();}
 
 /* ground at the foot of the tower: island, pond, trees */
 const ground = new T.Group(); scene.add(ground);
@@ -706,7 +636,7 @@ for (let i = 0; i < 22; i++){ const a = i / 22 * Math.PI * 2 + hash(i) * .2, r =
   const isl = mesh(new T.CylinderGeometry(1.4, 1.6, .5, 10), M(PAL.grass2), Math.sin(a) * r, -1.45, Math.cos(a) * r, ground); }
 for (let i = 0; i < 6; i++){ const a = hash(i * 5) * 6.28; const r = mesh(new T.DodecahedronGeometry(.25 + hash(i) * .2, 0), M(PAL.rock, { flatShading: true }), Math.sin(a) * (CFG.ROUT + 1.9), -.3, Math.cos(a) * (CFG.ROUT + 1.9), ground); r.castShadow = true; }
 {
- const snowman=new T.Group();snowman.position.set(3.9,-.36,2.1);ground.add(snowman);
+ const snowman=new T.Group();snowman.position.set(3.1,-.36,8.0);ground.add(snowman);
  const snow=M(0xf3f6ef),coal=M(0x302a31);
  for(const [y,r] of [[.33,.4],[.81,.3],[1.17,.23]])mesh(sphere(r),snow,0,y,0,snowman);
  for(const side of [-1,1])mesh(sphere(.027),coal,side*.084,1.21,.2,snowman);
@@ -992,7 +922,8 @@ function Skeleton(k, first){
 /* ---- 2. Raven on the rail: attacks anyone who runs past, only a calm walk is safe ---- */
 function RavenPerch(k, first){
   const C = CFG.HAZ.raven;
-  const root = new T.Group(); place(root, k, CFG.ROUT - .12, .5 + .12); tower.add(root);
+  const root = new T.Group(); place(root, k, CFG.RGIRL + .36, .12); tower.add(root);
+  root.add(cylBetween(new T.Vector3(0,-.36,-1),new T.Vector3(0,-.08,.12),.12,.065,M(PAL.trunk)));
   const r = buildRaven(.8); r.g.rotation.y = -Math.PI / 4; root.add(r.g);
   const nut=mesh(new T.DodecahedronGeometry(.12),M(0xbc864c),0,.15,.18,root);
   const bang = bangSprite(); bang.position.set(0, .45, 0); root.add(bang);
@@ -1102,7 +1033,7 @@ function Flock(k, first){
       shadows.forEach((sh, i) => {
         const b = birds[i]; let r;
         if (ph === 'tele') r = lerp(CFG.ROUT - .12, CFG.RIN + .22, ((u * 1.6 + i * .137) % 1));
-        else if (ph === 'pass'){ const uu = clamp(u + b.dt, 0, 1); r = lerp(9.5, CFG.RMID + b.rr, Math.sin(uu * Math.PI)); }
+        else if (ph === 'pass'){ const uu = clamp(u + b.dt, 0, 1); r = lerp(CFG.ROUT+5.5, CFG.RMID + b.rr, Math.sin(uu * Math.PI)); }
         else r = 99;
         sh.holder.visible = shM.opacity > .01 && r < CFG.ROUT - .05 && r > CFG.RIN + .1;
         if (sh.holder.visible){
@@ -1116,7 +1047,7 @@ function Flock(k, first){
       for (const b of birds){
         if (ph !== 'pass'){ b.r.g.visible = false; continue; }
         const uu = clamp(u + b.dt, 0, 1); b.r.g.visible = uu > 0 && uu < 1;
-        const rad = v => lerp(9.5, CFG.RMID + b.rr, Math.sin(v * Math.PI));
+        const rad = v => lerp(CFG.ROUT+5.5, CFG.RMID + b.rr, Math.sin(v * Math.PI));
         const pos = P(b.s, rad(uu), .95 + (.5 - uu) * 7); const nxt = P(b.s, rad(Math.min(1, uu + .02)), .95 + (.5 - uu - .02) * 7);
         b.r.g.position.copy(pos); b.r.g.lookAt(tower.localToWorld(nxt)); flap(b.r, c.t + b.s, 20, .8);
       }
@@ -1134,12 +1065,8 @@ function Crumble(k, first){
     skipSteps.add(j);
     const g = new T.Group(); place(g, j, CFG.RMID); tower.add(g);
     const inner = new T.Group(); g.add(inner);
-    stepBody(inner, j, 0, W, PAL.cliffCracked, PAL.grassDry);
-    g.updateMatrix(); const beam = makeStringer(j); tower.remove(beam); beam.applyMatrix4(g.matrix.clone().invert()); inner.add(beam); // its piece of the side beam falls too, leaving a real hole
-    for (let q = 0; q < 3; q++){ const cr = mesh(new T.BoxGeometry(.28 + rnd() * .3, .012, .03), M(PAL.crack), (rnd() - .5) * .5, .01, (rnd() - .5) * 1.2, inner); cr.rotation.y = (rnd() - .5) * 2; }
-    const post = mesh(postGeo, M(PAL.woodDark), 0, .23, W / 2 - .12, inner); post.rotation.z = .12; // falls together with the step
-    const chunks = []; for (let q = 0; q < 5; q++){ const ch = mesh(new T.DodecahedronGeometry(.13 + rnd() * .06, 0), M(PAL.cliffCracked, { flatShading: true }), 0, 0, 0, g); ch.visible = false; chunks.push({ m: ch, v: new T.Vector3() }); }
-    items.push({ j, g, inner, chunks, state: 'ok', t: 0 });
+    const cord=garland(j,true);inner.add(cord);
+    items.push({j,g,inner,cord,state:'ok',t:0,turn:(rnd()-.5)*3});
   }
   return {
     type: 'crumble', k, len: n, first,
@@ -1150,14 +1077,19 @@ function Crumble(k, first){
         it.t += c.dt;
         if (it.state === 'ok'){ it.inner.position.set(0, 0, 0); if (cur === it.j && G.state === 'play'){ it.state = 'shake'; it.t = 0; AU.crack(); } }
         else if (it.state === 'shake'){
-          const a = .012 + it.t * .03; it.inner.position.set((Math.random() - .5) * a, (Math.random() - .5) * a * .6 - it.t * .03, (Math.random() - .5) * a);
-          if (it.t > C.shake * (1 - .15 * c.diff)){ it.state = 'gone'; it.t = 0; it.inner.visible = false; AU.crumble(clamp(1.2 - Math.abs(c.s - it.j) / 6, .2, 1));
-            it.chunks.forEach((ch, q) => { ch.m.visible = true; ch.m.position.set((q - 2) * .15, -.2, (Math.random() - .5) * 1.2); ch.v.set((Math.random() - .5) * .8, Math.random() * .8, (Math.random() - .5) * .6); }); }
-        } else if (it.state === 'gone'){
-          it.chunks.forEach(ch => { ch.v.y -= 9.8 * c.dt; ch.m.position.addScaledVector(ch.v, c.dt); ch.m.rotation.x += c.dt * 3; ch.m.rotation.z += c.dt * 2; if (it.t > 1.6) ch.m.visible = false; });
-        } else if (it.state === 'restore'){
-          const u = clamp(it.t / C.restore, 0, 1); it.inner.scale.set(1, Math.max(.02, easeOut(u) * (1 + Math.sin(u * Math.PI) * .15)), 1); it.inner.position.set(0, (1 - u) * -.3, 0);
-          if (u >= 1){ it.state = 'ok'; it.t = 0; it.inner.scale.set(1, 1, 1); }
+          const f=clamp(it.t/(C.shake*(1-.15*c.diff)),0,1);
+          it.inner.position.y=-.17*f;
+          it.inner.rotation.z=.065*Math.sin(it.t*31)*f;
+          it.cord.userData.halo.visible=Math.sin(30*it.t)>-.25;
+          if(f>=1){it.state='gone';it.t=0;AU.crumble(clamp(1.2-Math.abs(c.s-it.j)/6,.2,1));}
+        } else if(it.state==='gone' && it.inner.visible){
+          const t=it.t;
+          it.inner.position.set(it.turn*t*.17,-.17-4.9*t*t,.24*t);
+          it.inner.rotation.z=it.turn*t;
+          it.cord.userData.bulb.position.y=-.32-1.2*t*t;
+          it.cord.userData.halo.position.copy(it.cord.userData.bulb.position);
+          it.cord.userData.halo.visible=t<.36;
+          it.inner.visible=t<1.6;
         }
       }
     },
@@ -1294,14 +1226,6 @@ function Hand(k, first){
 function Gear(k, first){
   const C = CFG.HAZ.gear; const n = C.teeth; const Rg = 1.55, cy = -1.0, slotZ = .45;
   const g = new T.Group(); tower.add(g);
-  const inW = (slotZ - .2) + W / 2, outW = W / 2 - (slotZ + .2);
-  for (let j = k - 1; j <= k + 1; j++){
-    skipSteps.add(j);
-    const sg = new T.Group(); place(sg, j, CFG.RMID); g.add(sg);
-    stepBody(sg, j, -W / 2 + inW / 2, inW);
-    stepBody(sg, j, W / 2 - outW / 2, outW);
-    addRail(sg, j);
-  }
   const holder = new T.Group(); place(holder, k, CFG.RMID + slotZ, cy); g.add(holder);
   const rotor = new T.Group(); holder.add(rotor);
   mesh(new T.CylinderGeometry(.42, .42, .36, 18), M(PAL.gear, { metalness: .3, roughness: .5 }), 0, 0, 0, rotor).rotation.x = Math.PI / 2;
@@ -1330,7 +1254,7 @@ function Gear(k, first){
       }
       return false;
     },
-    dispose(){ tower.remove(g); for (let j = k - 1; j <= k + 1; j++) skipSteps.delete(j); }
+    dispose(){ tower.remove(g); }
   };
 }
 
@@ -1558,7 +1482,7 @@ function Boss(k0){
     // so nothing sticks into the steps above or below, the tower wall or the side beam
     placeAt(); root.updateMatrixWorld(true);
     const sp = Math.round(sb), baseA = sp * DA, y0 = sp * CFG.H, UPV = new T.Vector3(0, 1, 0);
-    const at = (r, da) => new T.Vector3(r * Math.sin(baseA + da), y0, r * Math.cos(baseA + da));
+    const at = (offset, da) => {const r=offset+CFG.RMID-3.15;return new T.Vector3(r * Math.sin(baseA + da), y0, r * Math.cos(baseA + da));};
     const radial = da => new T.Vector3(Math.sin(baseA + da), 0, Math.cos(baseA + da));
     const yawQ = da => new T.Quaternion().setFromAxisAngle(UPV, baseA + da + rnd() * 6.28);
     const lie = (d, len, r, da, h) => { // a limb hanging along -y: lay it along d, its front (+z) facing up
@@ -1863,7 +1787,7 @@ function placeCamera(dt){
   const vf = camera.fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
   zoom = lerp(zoom, G.state === 'ending' ? 1.9 : 1, 1 - Math.exp(-dt * .8));
   const dist = zoom * Math.max((CFG.viewW / 2) / Math.tan(hf / 2), (CFG.viewH / 2) / Math.tan(vf / 2));
-  const target = new T.Vector3(.75, camY + 1.35, 1.1);
+  const target = new T.Vector3(G.state === "ending" ? 0 : -1.05, camY + 1.35, G.state === "ending" ? 0 : CFG.RMID-1.6);
   const dir = new T.Vector3(.12, .36, 1).normalize();
   camera.position.copy(target).addScaledVector(dir, dist);
   camera.lookAt(target);
