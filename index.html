@@ -1052,11 +1052,18 @@ function RavenPerch(k, first){
         prev.copy(pos); nut.rotation.x+=c.dt*9;
         if (dl < .35 || tm > 2.5){ foe.hurt(); foe = null; state = 'leave'; tm = 0; }
       } else if (state === 'leave'){
-        nut.position.add(new T.Vector3(0, 2.2 * c.dt, 0)).addScaledVector(nut.position.clone().setY(0).normalize(), 2.5 * c.dt);
+        nut.position.y -= (1 + 9.8 * (tm - c.dt / 2)) * c.dt;
+        nut.position.addScaledVector(nut.position.clone().setY(0).normalize(), .65 * c.dt);
         nut.rotation.x+=c.dt*9; if (tm > 2.5) nut.visible = false;
       }
     },
-    deadly(s){ if (state !== 'swoop') return false; girlCenterAt(s); return nut.position.distanceTo(girlCenter) < .5; },
+    deadly(s){
+      if(state !== 'swoop') return false;
+      girlCenterAt(s);
+      if(nut.position.distanceTo(girlCenter) >= .5) return false;
+      state='leave'; tm=0;
+      return true;
+    },
     dispose(){ tower.remove(root); if (nut.parent) nut.parent.remove(nut); }
   };
 }
