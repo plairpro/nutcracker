@@ -267,7 +267,7 @@ const CFG = {
   pendingCap: 2.4,
   viewW: 6.8, viewH: 9.4,
   girlScale: 0.95,
-  buildBehind: 26, buildAhead: 46, genAhead: 64,
+  buildBehind: 64, buildAhead: 46, genAhead: 64,
   HAZ: {
     skeleton: { unlock: 20,  stand: 1.8, crumble: .45, pile: 1.35, tremble: .6, assemble: .4 },
     raven:    { unlock: 40,  thr: 2.6, thrMin: 2.1, warn: 1.0, warnMin: .75, swoopSpeed: 12, see: 7 },
@@ -1866,7 +1866,7 @@ function placeCamera(dt){
   scene.fog.near = dist - 2; scene.fog.far = dist + 22;
   const yb = Math.round(camY / 10) * 10, top = Math.min(yb + 35, ROOF_Y - .5), bot = yb - 35;
   core.scale.y = Math.max(.01, (top - bot) / 70); core.position.y = (top + bot) / 2;
-  ground.rotation.y = tower.rotation.y; ground.position.y = -Math.max(0, camY - 3) * 1.6; ground.visible = camY < 14;
+  ground.rotation.y = tower.rotation.y; ground.position.y = 0; ground.visible = camY < 20;
 }
 
 // Fog on floor 8: everything is veiled except a circle around the princess's lantern.
