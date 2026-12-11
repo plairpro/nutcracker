@@ -925,6 +925,30 @@ function cookieIcing(parent,points){
   const line=mesh(new T.TubeGeometry(curve,24,.013,6,false),M(0xfff0d7),0,0,0,parent);
   line.userData.noLine=true;
 }
+// Keep every cookie fragment above the tread under its complete footprint.
+function supportCookie(part,root,k){
+  if(!part.userData.cookieBounds){
+    root.updateWorldMatrix(true,true);
+    const inverse=part.matrixWorld.clone().invert(), bounds=new T.Box3();
+    part.traverse(child=>{
+      if(!child.isMesh || child.userData.isHull)return;
+      child.geometry.computeBoundingBox();
+      bounds.union(child.geometry.boundingBox.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(inverse,child.matrixWorld)));
+    });
+    part.userData.cookieBounds=bounds;
+  }
+  const bounds=part.userData.cookieBounds, point=new T.Vector3();
+  let lift=0;
+  for(let ix=0;ix<3;ix++)for(let iz=0;iz<3;iz++)for(let iy=0;iy<2;iy++){
+    point.set(lerp(bounds.min.x,bounds.max.x,ix/2),iy?bounds.max.y:bounds.min.y,lerp(bounds.min.z,bounds.max.z,iz/2));
+    point.multiply(part.scale).applyQuaternion(part.quaternion).add(part.position);
+    point.applyAxisAngle(UP,root.rotation.y).add(root.position);
+    const angle=Math.atan2(point.x,point.z);
+    const step=Math.round((angle+Math.round((k*DA-angle)/(Math.PI*2))*Math.PI*2)/DA);
+    lift=Math.max(lift,step*CFG.H+.018-point.y);
+  }
+  part.position.y+=lift;
+}
 function cookieParts(){
   const head=cookieOval(0,1.04,.205,.207);
   for(const side of [-1,1]){
@@ -956,7 +980,7 @@ function Skeleton(k, first){
   root.updateMatrixWorld(true); pieces.forEach(p => root.attach(p)); root.remove(tmp);
   const data = pieces.map(p => {
     const x = (rnd() - .5) * 1.4, z = (rnd() - .5) * .9;
-    const e = new T.Euler((rnd() < .6 ? Math.PI / 2 : 0) + (rnd() - .5) * .4, rnd() * 6.28, rnd() < .6 ? Math.PI / 2 : 0);
+    const e = new T.Euler(-Math.PI/2,0,rnd()*Math.PI*2);
     return { m: p, A: { p: p.position.clone(), q: p.quaternion.clone() }, B: { p: new T.Vector3(x, Math.round(x / L) * CFG.H + .045, z), q: new T.Quaternion().setFromEuler(e) }, d: rnd() * .12 };
   });
   data[0].B.p.set(-L * .9, -CFG.H + .14, .2);
@@ -986,6 +1010,7 @@ function Skeleton(k, first){
         d.m.position.y += Math.sin(fi * Math.PI) * (up ? .45 : .28);
         d.m.quaternion.copy(d.A.q).slerp(d.B.q, e);
         if (trem){ const j = .025 * trem; d.m.position.x += (Math.random() - .5) * j; d.m.position.y += Math.random() * j; }
+        if(state!=='stand')supportCookie(d.m,root,k);
       }
       if (state === 'stand') data[0].m.position.y += Math.sin(c.t * 2.6 + off) * .012;
     },
@@ -1380,7 +1405,7 @@ function Knight(k, first, kneel = false){
   root.updateMatrixWorld(true); pieces.forEach(p => root.attach(p)); root.remove(tmp);
   const data = pieces.map(p => {
     const x = (rnd() - .5) * 1.4, z = (rnd() - .5) * .9;
-    const e = new T.Euler((rnd() < .6 ? Math.PI / 2 : 0) + (rnd() - .5) * .4, rnd() * 6.28, rnd() < .6 ? Math.PI / 2 : 0);
+    const e = new T.Euler(-Math.PI/2,0,rnd()*Math.PI*2);
     return { m: p, A: { p: p.position.clone(), q: p.quaternion.clone() }, S: { p: new T.Vector3(), q: new T.Quaternion() },
              B: { p: new T.Vector3(x, Math.round(x / L) * CFG.H + .06, z), q: new T.Quaternion().setFromEuler(e) }, d: rnd() * .12 };
   });
@@ -1439,6 +1464,7 @@ function Knight(k, first, kneel = false){
           else { dd.m.position.lerpVectors(dd.S.p, dd.B.p, e); dd.m.quaternion.copy(dd.S.q).slerp(dd.B.q, e); }
           dd.m.position.y += Math.sin(fi * Math.PI) * (up ? .45 : .3);
           if (state === 'tremble'){ const j = .025 * (tm / C.tremble); dd.m.position.x += (Math.random() - .5) * j; dd.m.position.y += Math.random() * j; }
+          supportCookie(dd.m,root,k);
         }
         if (state === 'guard') data.forEach(dd => { dd.m.position.copy(dd.A.p); dd.m.quaternion.copy(dd.A.q); });
       }
