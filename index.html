@@ -913,15 +913,34 @@ function buildRaven(sc = 1){
 function flap(r, t, speed = 18, amp = .8, fold = 0){ r.wings.forEach((w, i) => { const sd = i ? 1 : -1; w.rotation.z = sd * (fold ? -1.2 : Math.sin(t * speed) * amp); }); }
 
 /* ---- 1. Skeleton ---- */
+function cookieOval(x,y,w,h,angle=0){
+  const shape=new T.Shape();shape.absellipse(0,0,w,h,0,Math.PI*2,false,0);
+  const geo=new T.ExtrudeGeometry(shape,{depth:.052,bevelEnabled:true,bevelSize:.012,bevelThickness:.012,bevelSegments:2,steps:1,curveSegments:16});
+  geo.translate(0,0,-.026);
+  const part=mesh(geo,M(0xb87535,{roughness:.8}),x,y,0);
+  part.rotation.z=angle;return part;
+}
+function cookieIcing(parent,points){
+  const curve=new T.CatmullRomCurve3(points.map(([x,y])=>new T.Vector3(x,y,.049)));
+  const line=mesh(new T.TubeGeometry(curve,24,.013,6,false),M(0xfff0d7),0,0,0,parent);
+  line.userData.noLine=true;
+}
 function cookieParts(){
- const dough=M(0xbf713e), sugar=M(0xffedce);
- const oval=(x,y,w,h,ang=0)=>{const part=mesh(sphere(1,14,10),dough,x,y,0);part.scale.set(w,h,.084);part.rotation.z=ang;return part};
- const head=oval(0,1.06,.194,.19);
- for(const side of [-1,1]) mesh(sphere(.115),sugar,side*.36,.16,.91,head);
- const smile=mesh(new T.TorusGeometry(.24,.047,6,12,Math.PI),sugar,0,-.14,.96,head);smile.rotation.z=Math.PI;
- const body=oval(0,.67,.19,.28);
- for(let i=0;i<3;i++)mesh(sphere(.115),M(i===1?0x61b69a:0xbf3545),0,.44-i*.42,1,body);
- return [head,body,oval(-.1,.29,.085,.23,-.16),oval(.1,.29,.085,.23,.16),oval(-.214,.75,.074,.2,-.7)];
+  const head=cookieOval(0,1.04,.205,.207);
+  for(const side of [-1,1]){
+    const eye=mesh(sphere(.021,12,8),M(0xfff0d7),side*.068,.025,.049,head);eye.scale.z=.35;eye.userData.noLine=true;
+  }
+  cookieIcing(head,[[-.105,-.035],[-.075,-.075],[0,-.105],[.075,-.075],[.105,-.035]]);
+  const body=cookieOval(0,.66,.205,.285);
+  for(let i=0;i<3;i++){const button=mesh(sphere(.024,12,8),M(0xfff0d7),0,.125-i*.103,.05,body);button.scale.z=.4;button.userData.noLine=true;}
+  const legs=[-1,1].map(side=>{
+    const leg=cookieOval(side*.135,.27,.112,.257,side*.30);
+    cookieIcing(leg,[[-.09,-.095],[-.045,-.12],[0,-.09],[.045,-.12],[.09,-.095]]);
+    return leg;
+  });
+  const left=cookieOval(-.265,.775,.225,.105,.18);
+  cookieIcing(left,[[-.07,-.09],[-.045,-.045],[-.065,0],[-.04,.045],[-.06,.09]]);
+  return [head,body,...legs,left];
 }
 function Skeleton(k, first){
   const C = CFG.HAZ.skeleton; const rnd = mulberry32(k * 7 + 1);
@@ -930,7 +949,8 @@ function Skeleton(k, first){
   const pieces = []; const bm = M(PAL.bone, { roughness: .7 }), bs = M(PAL.boneShade, { roughness: .7 });
   const add = (geo, m, x, y, z, rz = 0) => { const me = mesh(geo, m, x, y, z, tmp); me.rotation.z = rz; me.castShadow = true; pieces.push(me); return me; };
   const cookie=cookieParts();
-  const arm=mesh(sphere(1),M(0xbf713e),.215,.75,0);arm.scale.set(.074,.2,.084);arm.rotation.z=.7;
+  const arm=cookieOval(.265,.775,.225,.105,-.18);
+  cookieIcing(arm,[[.07,-.09],[.045,-.045],[.065,0],[.04,.045],[.06,.09]]);
   for(const p of [...cookie,arm]){tmp.add(p);pieces.push(p);}
 
   root.updateMatrixWorld(true); pieces.forEach(p => root.attach(p)); root.remove(tmp);
@@ -1349,7 +1369,8 @@ function Knight(k, first, kneel = false){
   const add = (o, x, y, z, rz = 0) => { o.position.set(x, y, z); o.rotation.z = rz; tmp.add(o); o.traverse(m => { if (m.isMesh) m.castShadow = true; }); pieces.push(o); return o; };
   for(const p of cookieParts()){tmp.add(p);pieces.push(p);}
   const arm=new T.Group();
-  mesh(sphere(.09),M(0xbf713e),0,-.16,0,arm).scale.y=2;
+  arm.add(cookieOval(0,-.17,.105,.225));
+  cookieIcing(arm,[[-.09,-.23],[-.045,-.25],[0,-.22],[.045,-.25],[.09,-.23]]);
   for(let i=0;i<10;i++) mesh(new T.CylinderGeometry(.042,.042,.071,12),M(i%2?0xc52237:0xfff0d7),0,-.24-i*.07,.04,arm);
   const hook=mesh(new T.TorusGeometry(.104,.042,8,18,Math.PI),M(0xfff0d7),.104,-.87,.04,arm);hook.rotation.z=Math.PI;
   add(arm,.185,.88,0);
