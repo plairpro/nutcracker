@@ -967,13 +967,17 @@ function RavenPerch(k, first){
   const C = CFG.HAZ.raven;
   const root = new T.Group(); place(root, k, CFG.ROUT - .12, .62); tower.add(root);
   const r = buildRaven(.8); r.g.rotation.y = -Math.PI / 4; root.add(r.g);
-  const nut=new T.Group();nut.position.set(0,.085,.20);r.inner.add(nut);
-  const shell=mesh(sphere(.105,24,16),M(0x995024,{roughness:.48}),0,0,0,nut);
-  shell.scale.set(1,1.12,.92);
-  mesh(new T.ConeGeometry(.035,.045,12),M(0x87411e),0,.117,0,nut);
-  const base=mesh(new T.CylinderGeometry(.065,.057,.014,18),M(0xd6ac72),0,-.096,0,nut);
+  // The reference uses an acorn silhouette with a broad cap and a short stem.
+  const nut=new T.Group();nut.position.set(0,.085,.235);nut.rotation.z=-.16;r.inner.add(nut);
+  const goldShell=M(0xe4aa43,{flatShading:true,roughness:.65});
+  const shellProfile=[new T.Vector2(0,-.165),new T.Vector2(.055,-.15),new T.Vector2(.103,-.105),new T.Vector2(.125,-.025),new T.Vector2(.12,.068),new T.Vector2(.09,.09),new T.Vector2(0,.09)];
+  mesh(new T.LatheGeometry(shellProfile,9),goldShell,0,0,0,nut);
+  const capProfile=[new T.Vector2(0,.067),new T.Vector2(.145,.067),new T.Vector2(.16,.095),new T.Vector2(.14,.125),new T.Vector2(.09,.15),new T.Vector2(0,.16)];
+  mesh(new T.LatheGeometry(capProfile,9),M(0x75452e,{flatShading:true,roughness:.85}),0,0,0,nut);
+  const stem=mesh(new T.CylinderGeometry(.023,.03,.075,5),M(0x68412a,{flatShading:true}),.012,.19,0,nut);
+  stem.rotation.z=-.24;
   for(const side of [-1,1]){
-    r.wings[side===-1?0:1].position.set(side*.09,.085,.185);
+    r.wings[side===-1?0:1].position.set(side*.12,.07,.235);
   }
   const bang = bangSprite(); bang.position.set(0, .45, 0); root.add(bang);
   let state = 'perch', tm = 0, warn = 0, bodyYaw = -Math.PI / 4, foe = null; const prev = new T.Vector3(), tgt = new T.Vector3(), rel = new T.Vector3();
